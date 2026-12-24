@@ -261,6 +261,23 @@ export class AccountPool {
     };
   }
 
+  _uniqueLabel(base, excludeId = null) {
+    const clean = String(base || "").trim().slice(0, 60);
+    if (!clean) return "";
+    const taken = new Set(
+      this.accounts
+        .filter((a) => !excludeId || a.id !== excludeId)
+        .map((a) => String(a.label || "").trim().toLowerCase())
+    );
+    if (!taken.has(clean.toLowerCase())) return clean;
+    for (let n = 2; n < 1000; n++) {
+      const suffix = ` (${n})`;
+      const candidate = `${clean.slice(0, 60 - suffix.length).trimEnd()}${suffix}`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${clean.slice(0, 54)} (${this.accounts.length + 1})`;
+  }
+
   _insertAccount(state, { label = "", setActive = true, existing = null } = {}) {
     const id = existing?.id || accountFingerprint(state.cookies);
     const existingInList = this.accounts.find((a) => a.id === id);
@@ -271,7 +288,9 @@ export class AccountPool {
       account.csesidx = state.csesidx;
       account.tenant_id = state.tenant_id;
       account.expires_at = state.expires_at;
-      if (label) account.label = String(label).slice(0, 60);
+      if (label) {
+        account.label = this._uniqueLabel(label, account.id) || account.label;
+      }
       account.exhausted_until = 0;
       account.invalid_until = 0;
       account.last_error = null;
@@ -279,9 +298,10 @@ export class AccountPool {
       if (this.accounts.length >= this.maxAccounts) {
         throw poolError(`account pool is full (${this.maxAccounts} accounts)`, 409);
       }
+      const fallbackLabel = `account-${this.accounts.length + 1}`;
       account = {
         id,
-        label: String(label || `account-${this.accounts.length + 1}`).slice(0, 60),
+        label: this._uniqueLabel(label || fallbackLabel) || fallbackLabel,
         ...state,
         added_at: new Date(this.now()).toISOString(),
         last_used_at: null,
@@ -341,8 +361,8 @@ export class AccountPool {
     const push = (a) => {
       if (a && this._isUsable(a, nowMs) && !out.includes(a)) out.push(a);
     };
-    if (preferredId) push(usable.find((a) => a.id === preferredId));
     if (this.activeId) push(usable.find((a) => a.id === this.activeId));
+    if (preferredId) push(usable.find((a) => a.id === preferredId));
     const rest = usable
       .filter((a) => !out.includes(a))
       .sort((a, b) => Number(a.last_used_at || 0) - Number(b.last_used_at || 0));

@@ -1,6 +1,6 @@
 # Xshot standalone fork (hunterklewan)
 
-Synced upstream base: `816f98d` (2026-12-23). Xshot standalone server version: `1.0.5`.
+Synced upstream base: `816f98d` (2026-12-23). Xshot standalone server version: `1.0.6`.
 
 This fork tracks `newbiexM/FreeAPI-TH-AI-Gemini-Enterprise` and adds the
 Xshot/Android standalone OpenAI-compatible server under `standalone/` on `main`
@@ -18,12 +18,16 @@ Xshot/Android standalone OpenAI-compatible server under `standalone/` on `main`
 - No `#high` reasoning variant: the Discovery Engine API has no thinking-level field.
 - `account-pool.mjs` + `server.mjs`: multi-account cookie pool (up to 12, mode-600
   `.gemini_enterprise_accounts.json`), automatic rotation on HTTP 429/401, active
-  account synced to the legacy auth file, labels/status via `/auth/status`.
+  account synced to the legacy auth file, unique labels/status via `/auth/status`.
+  The most recently synced account becomes active immediately; existing chats switch
+  to it with a full-history bootstrap without restarting the server. Re-syncing the
+  same account updates cookies/label and clears its exhausted state.
 - `openai.mjs`: on account switch mid-conversation, sends a full-history bootstrap
   to the new account instead of a delta; usage remains estimated from full messages/tools.
-- `standalone/extension/`: sanitized cookie-sync extension v1.1.0 (no config.js or API key;
-  use `config.example.js` as template). It picks the active Vertex/TH-AI Passport tab,
-  labels accounts, and posts to `/auth/import` for pool growth.
+- `standalone/extension/`: sanitized cookie-sync extension v1.1.1 (no config.js or API key;
+  use `config.example.js` as template). It auto-syncs when the popup opens, picks the
+  active Vertex/TH-AI Passport tab, labels accounts (unique suffix on duplicates), and
+  posts to `/auth/import` for pool growth.
 
 ## Future upstream updates
 1. `git fetch https://github.com/newbiexM/FreeAPI-TH-AI-Gemini-Enterprise.git main`

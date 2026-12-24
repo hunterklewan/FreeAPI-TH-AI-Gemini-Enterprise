@@ -142,6 +142,15 @@
         `tenant_id: ${result.tenant_id || "-"}\n` +
         `หมดอายุ: ${result.expires_at || "ตามเซสชัน"}`;
       hintEl.textContent = "สลับบัญชี Google/Vertex ในเบราว์เซอร์แล้วกดซิงก์ซ้ำเพื่อเพิ่มบัญชีอื่นเข้าพูล";
+      if (result.account_created !== false) {
+        // Do not carry the previous account's label/input into the next account.
+        if (accountLabelEl) accountLabelEl.value = "";
+        try {
+          if (chrome.storage && chrome.storage.local) {
+            chrome.storage.local.remove("accountLabel");
+          }
+        } catch (_) {}
+      }
     } catch (err) {
       setStatus("err", "ซิงก์ไม่สำเร็จ", explainError(err, cfg));
     } finally {
