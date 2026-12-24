@@ -1,0 +1,7 @@
+.env
+*.log
+*.pid
+auth.json
+sessions.json
+chrome-profile/
+node_modules/
