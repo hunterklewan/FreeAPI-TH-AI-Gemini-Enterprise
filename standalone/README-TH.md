@@ -5,7 +5,7 @@ OpenAI-compatible local API (`/v1/models`, `/v1/chat/completions`) สำหร�
 ## สถานะที่ติดตั้งไว้
 - โฟลเดอร์นี้: `/storage/emulated/0/XshotPortweb/gemini-enterprise-api/`
 - โมเดลที่ให้บริการ: `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`
-- เพิ่ม provider `gemini-enterprise` และ alias `aipass` ใน `opencode.json` แล้ว ชี้ไปที่ `http://127.0.0.1:8095/v1`
+- เพิ่ม provider `gemini-enterprise` ใน `opencode.json` แล้ว ชี้ไปที่ `http://127.0.0.1:8095/v1`
 - API key อยู่ที่ `/data/user/0/com.oc.inf/files/home/.gemini_enterprise_api_key` (โหมด 600)
 - เวอร์ชัน 1.0.6: รองรับ **พูลหลายบัญชี (ไม่เกิน 12 บัญชี, ค่าเริ่มต้นเก็บ 5-12 บัญชีได้)** หมุนอัตโนมัติเมื่อเจอ 429/401 และใช้บัญชีที่ซิงก์ล่าสุดเป็น active ทันที
 
