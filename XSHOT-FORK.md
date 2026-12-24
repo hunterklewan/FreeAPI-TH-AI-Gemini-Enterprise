@@ -1,6 +1,6 @@
 # Xshot standalone fork (hunterklewan)
 
-Synced upstream base: `816f98d` (2026-12-23).
+Synced upstream base: `816f98d` (2026-12-23). Xshot standalone server version: `1.0.5`.
 
 This fork tracks `newbiexM/FreeAPI-TH-AI-Gemini-Enterprise` and adds the
 Xshot/Android standalone OpenAI-compatible server under `standalone/` on `main`
@@ -16,6 +16,14 @@ Xshot/Android standalone OpenAI-compatible server under `standalone/` on `main`
 - `openai.mjs`: forwards `modelId` to the Discovery Engine client and reports usage
   from the full OpenCode request (`messages` + `tools`) rather than only the delta.
 - No `#high` reasoning variant: the Discovery Engine API has no thinking-level field.
+- `account-pool.mjs` + `server.mjs`: multi-account cookie pool (up to 12, mode-600
+  `.gemini_enterprise_accounts.json`), automatic rotation on HTTP 429/401, active
+  account synced to the legacy auth file, labels/status via `/auth/status`.
+- `openai.mjs`: on account switch mid-conversation, sends a full-history bootstrap
+  to the new account instead of a delta; usage remains estimated from full messages/tools.
+- `standalone/extension/`: sanitized cookie-sync extension v1.1.0 (no config.js or API key;
+  use `config.example.js` as template). It picks the active Vertex/TH-AI Passport tab,
+  labels accounts, and posts to `/auth/import` for pool growth.
 
 ## Future upstream updates
 1. `git fetch https://github.com/newbiexM/FreeAPI-TH-AI-Gemini-Enterprise.git main`

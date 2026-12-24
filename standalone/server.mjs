@@ -19,6 +19,7 @@ import {
   verifyDiscoveryEngineAuth,
 } from "./src/auth.mjs";
 import { DiscoveryEngineClient } from "./src/discovery-engine.mjs";
+import { AccountPool } from "./src/account-pool.mjs";
 import { buildOpenAIModelsPayload, GEMINI_ENTERPRISE_MODELS } from "./src/models.mjs";
 import { handleChatCompletions } from "./src/openai.mjs";
 import { SessionStore } from "./src/sessions.mjs";
@@ -28,6 +29,9 @@ const PORT = Number(process.env.GE_PORT || 8095);
 const AUTH_FILE =
   process.env.GE_AUTH_FILE ||
   path.join(os.homedir(), ".gemini_enterprise_auth.json");
+const ACCOUNTS_FILE =
+  process.env.GE_ACCOUNTS_FILE ||
+  path.join(path.dirname(AUTH_FILE), ".gemini_enterprise_accounts.json");
 const API_KEY_FILE =
   process.env.GE_API_KEY_FILE ||
   path.join(os.homedir(), ".gemini_enterprise_api_key");
@@ -124,10 +128,43 @@ async function refreshAuth() {
   return null;
 }
 
-const client = new DiscoveryEngineClient({
-  auth: initialAuth,
-  refreshAuth,
+let lastLegacyMtimeMs = 0;
+try {
+  lastLegacyMtimeMs = fs.statSync(AUTH_FILE).mtimeMs;
+} catch {}
+
+function persistLegacyAuth(state) {
+  saveAuthFile(state);
+  try {
+    lastLegacyMtimeMs = fs.statSync(AUTH_FILE).mtimeMs;
+  } catch {}
+}
+
+const client = new AccountPool({
+  file: ACCOUNTS_FILE,
+  legacyAuth: initialAuth,
+  persistLegacy: persistLegacyAuth,
+  makeClient: (auth, { fetchImpl } = {}) =>
+    new DiscoveryEngineClient({
+      auth,
+      fetchImpl: fetchImpl || fetch,
+      refreshAuth: async () => null,
+    }),
+  maxAccounts: Number(process.env.GE_MAX_ACCOUNTS || 12) || 12,
 });
+
+// Keep legacy single-account file imports (login.mjs/edit) discoverable while running.
+function syncLegacyAuthFile() {
+  try {
+    const st = fs.statSync(AUTH_FILE);
+    if (st.mtimeMs <= lastLegacyMtimeMs) return;
+    lastLegacyMtimeMs = st.mtimeMs;
+    const fromFile = readAuthFile();
+    if (fromFile && validateAuthState(fromFile).ok) {
+      client.addAccount(fromFile, { setActive: true });
+    }
+  } catch {}
+}
 
 const SESSION_OPTS = { maxSessions: 128, ttlMs: 60 * 60 * 1000 };
 let sessions = new SessionStore(SESSION_OPTS);
@@ -142,6 +179,7 @@ function getSessions() {
 }
 
 async function ensureAuth() {
+  syncLegacyAuthFile();
   let check = validateAuthState(client.auth);
   if (check.ok) return check;
   const refreshed = await refreshAuth();
@@ -387,12 +425,15 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === "/health" && method === "GET") {
+      const accountStatus = client.publicStatus ? client.publicStatus() : null;
       sendJson(res, 200, {
         ok: true,
         service: "gemini-enterprise-api",
-        version: "1.0.4",
+        version: "1.0.5",
         authConfigured: validateAuthState(client.auth).ok,
         models: client.cachedModels()?.length || GEMINI_ENTERPRISE_MODELS.length,
+        accounts: accountStatus?.accounts_count ?? 0,
+        availableAccounts: accountStatus?.accounts?.filter((a) => a.available).length ?? 0,
       });
       return;
     }
@@ -445,12 +486,22 @@ const server = http.createServer(async (req, res) => {
         }
         verified = true;
       }
-      saveAuthFile(state);
-      client.updateAuth(state);
+      let added;
+      try {
+        added = client.addAccount(state, {
+          label: typeof body.label === "string" ? body.label : "",
+          setActive: true,
+        });
+      } catch (err) {
+        sendJson(res, Number(err?.status) || 400, apiError(String(err?.message || err), "invalid_request_error", Number(err?.status) || 400));
+        return;
+      }
       const source = String(body.source || "api").slice(0, 40);
       console.log(
-        `[gemini-enterprise-api] auth imported from ${source}: ${local.matched.length} cookies ` +
-          `(${local.matched.join(", ")}), verified=${verified}, csesidx=${state.csesidx}`
+        `[gemini-enterprise-api] auth imported from ${source}: account=${added.id} ` +
+          `(${added.created ? "new" : "updated"}), ${local.matched.length} cookies ` +
+          `(${local.matched.join(", ")}), verified=${verified}, csesidx=${state.csesidx}, ` +
+          `accounts=${added.accounts_count}`
       );
       sendJson(res, 200, {
         ok: true,
@@ -461,6 +512,10 @@ const server = http.createServer(async (req, res) => {
         csesidx: state.csesidx,
         tenant_id: state.tenant_id,
         expires_at: state.expires_at || null,
+        account_id: added.id,
+        label: added.label,
+        account_created: added.created,
+        accounts_count: added.accounts_count,
       });
       return;
     }
@@ -472,6 +527,7 @@ const server = http.createServer(async (req, res) => {
       }
       const auth = client.auth || emptyAuthState();
       const local = validateAuthState(auth);
+      const accountStatus = client.publicStatus ? client.publicStatus() : null;
       sendJson(res, 200, {
         ok: true,
         authConfigured: local.ok,
@@ -479,6 +535,9 @@ const server = http.createServer(async (req, res) => {
         csesidx: auth.csesidx || DEFAULT_CSESIDX,
         tenant_id: auth.tenant_id || DEFAULT_TENANT_ID,
         expires_at: auth.expires_at || null,
+        account_id: accountStatus?.active_account_id || null,
+        accounts_count: accountStatus?.accounts_count ?? 0,
+        accounts: accountStatus?.accounts || [],
       });
       return;
     }

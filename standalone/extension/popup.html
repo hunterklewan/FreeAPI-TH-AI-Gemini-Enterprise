@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gemini Enterprise Cookie Sync</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Gemini Enterprise Sync</h1>
+    <p class="sub">ดึงคุกกี้จากเบราว์เซอร์นี้ แล้วส่งเข้าเซิร์ฟเวอร์ Local 127.0.0.1:8095 อัตโนมัติ</p>
+    <div id="status" class="status">
+      <span class="title">พร้อมซิงก์</span>
+      กำลังตรวจสอบคุกกี้...
+    </div>
+    <div id="details" class="details"></div>
+    <label class="label" for="accountLabel">ชื่อบัญชี (ไว้ดูในพูล)</label>
+    <input id="accountLabel" type="text" maxlength="40" placeholder="เช่น บัญชี 1 / อีเมล" autocomplete="off">
+    <button id="syncBtn" type="button">ซิงก์คุกกี้ตอนนี้</button>
+    <button id="grantBtn" type="button" hidden>อนุญาตสิทธิ์อ่านคุกกี้</button>
+    <div id="hint" class="hint">ต้องล็อกอิน Gemini Enterprise / TH-AI Passport ในเบราว์เซอร์นี้ก่อน — สลับบัญชีแล้วกดซิงก์ซ้ำเพื่อเพิ่มเข้าพูล</div>
+  </main>
+  <script src="config.js"></script>
+  <script src="sync-core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

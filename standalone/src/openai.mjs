@@ -170,8 +170,9 @@ export async function handleChatCompletions(
       return await queue.run(sessionKey, async () => {
         request.signal.throwIfAborted()
         const prepared = sessions.prepare(sessionKey, messages, model.id)
+        const fullPrompt = bootstrapPrompt(messages, tools)
         const basePrompt = prepared.isBootstrap
-          ? bootstrapPrompt(messages, tools)
+          ? fullPrompt
           : deltaPrompt(prepared.tailMessages, tools)
         const response = await handleNonStreaming({
           client,
@@ -179,6 +180,7 @@ export async function handleChatCompletions(
           sessionKey,
           conversationId: prepared.conversationId || "",
           prompt: basePrompt,
+          fullPrompt,
           modelId: model.id,
           messages,
           allowedTools,
@@ -242,6 +244,7 @@ async function generate({
   client,
   conversationId,
   prompt,
+  fullPrompt,
   modelId,
   tools,
   requireTool = false,
@@ -282,6 +285,7 @@ async function generate({
     for await (const { text: chunk, sessionName } of client.sendStream(convId, text, {
       signal,
       modelId,
+      bootstrapPrompt: fullPrompt,
       serverTools: hasTools && process.env.GE_DISABLE_SERVER_TOOLS === "1" ? false : undefined,
     })) {
       session = sessionName || session
@@ -362,7 +366,7 @@ function buildAssistantMessage(text, thought, calls) {
 }
 
 async function handleNonStreaming({
-  client, sessions, sessionKey, conversationId, prompt, modelId, messages,
+  client, sessions, sessionKey, conversationId, prompt, fullPrompt, modelId, messages,
   allowedTools, tools, requireTool, completionId, created, signal, retryDelayMs, maxRetries,
 }) {
   let text = ""
@@ -371,7 +375,7 @@ async function handleNonStreaming({
   let session
   try {
     session = await generateWithExpiredSessionFallback({
-      client, sessions, sessionKey, conversationId, prompt, modelId, messages, tools, requireTool, allowedTools, signal, retryDelayMs, maxRetries,
+      client, sessions, sessionKey, conversationId, prompt, fullPrompt, modelId, messages, tools, requireTool, allowedTools, signal, retryDelayMs, maxRetries,
       sink: {
         thought: (s) => { thought += s },
         text: (s) => { text += s },
@@ -441,8 +445,9 @@ function handleStreaming({
         await queue.run(sessionKey, async () => {
           workSignal.throwIfAborted()
           const prepared = sessions.prepare(sessionKey, messages, modelId)
+          const fullPrompt = bootstrapPrompt(messages, tools)
           const prompt = prepared.isBootstrap
-            ? bootstrapPrompt(messages, tools)
+            ? fullPrompt
             : deltaPrompt(prepared.tailMessages, tools)
           let session
           try {
@@ -452,6 +457,7 @@ function handleStreaming({
             sessionKey,
             conversationId: prepared.conversationId || "",
             prompt,
+            fullPrompt,
             modelId,
             messages,
             tools,

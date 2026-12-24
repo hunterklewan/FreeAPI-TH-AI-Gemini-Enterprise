@@ -5,8 +5,9 @@ OpenAI-compatible local API (`/v1/models`, `/v1/chat/completions`) สำหร�
 ## สถานะที่ติดตั้งไว้
 - โฟลเดอร์นี้: `/storage/emulated/0/XshotPortweb/gemini-enterprise-api/`
 - โมเดลที่ให้บริการ: `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-pro-preview`
-- เพิ่ม provider `gemini-enterprise` ใน `/storage/emulated/0/XshotPortweb/opencode.json` แล้ว ชี้ไปที่ `http://127.0.0.1:8095/v1`
+- เพิ่ม provider `gemini-enterprise` และ alias `aipass` ใน `opencode.json` แล้ว ชี้ไปที่ `http://127.0.0.1:8095/v1`
 - API key อยู่ที่ `/data/user/0/com.oc.inf/files/home/.gemini_enterprise_api_key` (โหมด 600)
+- เวอร์ชัน 1.0.5: รองรับ **พูลหลายบัญชี (ไม่เกิน 12 บัญชี, ค่าเริ่มต้นเก็บ 5-12 บัญชีได้)** และหมุนบัญชีอัตโนมัติเมื่อเจอ 429/401
 
 ## เริ่ม / หยุดเซิร์ฟเวอร์
 ```sh
@@ -28,6 +29,20 @@ curl --noproxy '*' -s http://127.0.0.1:8095/health
 3. เปิดเซิร์ฟเวอร์ด้วย `sh start.sh` (ถ้ายังไม่รัน)
 4. แตะไอคอนส่วนขยาย → มันจะดึงคุกกี้และตรวจกับ Google ให้ทันที เห็น `ซิงก์สำเร็จ ✓`
 5. ตรวจ `curl --noproxy '*' -s http://127.0.0.1:8095/health` จะเห็น `"authConfigured":true` แล้วเลือกโมเดล `gemini-enterprise/gemini-3.8-flash` ใน OpenCode ได้เลย
+
+### เพิ่มหลายบัญชีเข้าพูล (เช่น 5 บัญชี)
+1. เปิดแท็บ Gemini Enterprise / TH-AI Passport ของบัญชีนั้นให้เป็นแท็บปัจจุบัน (แท็บเก่าของบัญชีอื่นค้างได้ แต่ส่วนขยายรุ่น 1.1.0 จะเลือกแท็บ active ก่อนและไม่เอาค่า `csesidx` ของแท็บเก่ามาปน)
+2. ใส่ชื่อบัญชีในช่อง “ชื่อบัญชี” ของป๊อปอัป แล้วกดซิงก์ จะขึ้น `เพิ่มบัญชีใหม่` (ครั้งแรก) หรือ `อัปเดตบัญชีเดิม` (บัญชีเดิม)
+3. สลับไปล็อกอินบัญชีถัดไปในเบราว์เซอร์ แล้วกดซิงก์ซ้ำ กรอกชื่อบัญชีใหม่ ทำครบทุกบัญชี
+4. ดูสถานะพูลโดยไม่แสดงค่าคุกกี้: `curl --noproxy '*' -s http://127.0.0.1:8095/auth/status -H "Authorization: Bearer $KEY"` จะเห็น `accounts_count`, `account_id`, รายชื่อ label และสถานะ exhausted
+
+เซิร์ฟเวอร์เก็บบัญชีใน `.gemini_enterprise_accounts.json` (โหมด 600 ข้างไฟล์ auth) และซิงก์บัญชีที่ใช้งานล่าสุดกลับไปที่ `.gemini_enterprise_auth.json` เพื่อความเข้ากันได้:
+- เจอ 429 (โควตารายวัน) → mark บัญชีนั้น exhausted จนถึงเที่ยงคืนเวลา America/Los_Angeles (หรือตาม Retry-After) แล้วลองบัญชีถัดไป
+- เจอ 401 → mark บัญชีนั้นใช้ไม่ได้ชั่วคราว 10 นาที แล้วหมุนบัญชี
+- ถ้าสลับบัญชีกลางบทสนทนา เซิร์ฟเวอร์จะส่งประวัติเต็ม (bootstrap) ไปยังบัญชีใหม่ ไม่ส่งแค่ข้อความล่าสุด
+- ตั้งเพดานได้ที่ `GE_MAX_ACCOUNTS` (ค่าเริ่มต้น 12) และกำหนดไฟล์เองได้ที่ `GE_ACCOUNTS_FILE`
+
+ใน repo ฟอร์กมีซอร์สส่วนขยายแบบไม่มี API key อยู่ที่ `standalone/extension/` (ใช้ `config.example.js` เป็นตัวอย่าง) ส่วนเครื่องนี้ใช้ `config.js` จริงในโฟลเดอร์ส่วนขยายด้านบน
 
 ถ้าใช้ Chrome/Lemur ความต้องการ host permission ครอบคลุม `google.com`, `vertexaisearch.cloud.google`, `aipass.go.th`, `aipass.net` และ `127.0.0.1:8095` อยู่แล้ว ในส่วนขยายมี API key สำหรับเรียกเซิร์ฟเวอร์ในเครื่องเท่านั้น (ห้ามแชร์โฟลเดอร์ส่วนขยายนี้ให้คนอื่น)
 
@@ -67,10 +82,10 @@ curl --noproxy '*' -s http://127.0.0.1:8095/v1/chat/completions \
 ```
 
 ## ใช้ใน OpenCode
-ใน `opencode.json` มี provider `gemini-enterprise` แล้ว เลือกโมเดลในรูปแบบ `gemini-enterprise/<model>` เช่น `gemini-enterprise/gemini-3.8-flash` หรือ `gemini-enterprise/gemini-4-argon` (ต้องรัน `sh start.sh` และใส่คุกกี้แล้ว)
+ใน `opencode.json` มี provider `gemini-enterprise` และ alias `aipass` แล้ว เลือกโมเดลในรูปแบบ `gemini-enterprise/<model>` เช่น `gemini-enterprise/gemini-3.8-flash` หรือ `gemini-enterprise/gemini-4-argon` (ต้องรัน `sh start.sh` และใส่คุกกี้แล้ว) — `aipass/<model>` ชี้เซิร์ฟเวอร์ Local ตัวเดียวกัน
 
 ## หมายเหตุ
 - เซิร์ฟเวอร์ฟังเฉพาะ `127.0.0.1` และบังคับ API key ทุก request ของ `/v1/*`
-- คุกกี้เป็นความลับ ห้ามแชร์/คอมมิตไฟล์ `.gemini_enterprise_auth.json`
+- คุกกี้เป็นความลับ ห้ามแชร์/คอมมิตไฟล์ `.gemini_enterprise_auth.json` และ `.gemini_enterprise_accounts.json` (รหัสผ่าน/คุกกี้ทุกบัญชีอยู่ในนั้น)
 - endpoint เป็น internal ของ Google/TH-AI Passport อาจเปลี่ยนได้ และขึ้นกับโควตา/สิทธิ์บัญชีผู้ใช้
 - โค้ดต้นทางจาก repo อยู่ใต้ `src/` และ `LICENSE` (MIT)

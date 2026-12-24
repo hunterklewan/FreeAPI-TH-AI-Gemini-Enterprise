@@ -3,5 +3,8 @@
 *.pid
 auth.json
 sessions.json
+.gemini_enterprise_auth.json
+.gemini_enterprise_accounts.json
+extension/config.js
 chrome-profile/
 node_modules/

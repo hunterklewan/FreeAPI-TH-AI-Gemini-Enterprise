@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini Enterprise Cookie Sync",
+  "version": "1.1.0",
+  "description": "ส่งคุกกี้ Gemini Enterprise หลายบัญชีจากเบราว์เซอร์ไปยังเซิร์ฟเวอร์ Local (127.0.0.1:8095) อัตโนมัติ",
+  "permissions": ["cookies", "storage", "tabs"],
+  "host_permissions": [
+    "http://127.0.0.1:8095/*",
+    "http://localhost:8095/*",
+    "https://*.google.com/*",
+    "https://*.google.co.th/*",
+    "https://vertexaisearch.cloud.google/*",
+    "https://*.cloud.google/*",
+    "https://aipass.go.th/*",
+    "https://*.aipass.go.th/*",
+    "https://de.aipass.net/*",
+    "https://*.aipass.net/*"
+  ],
+  "action": {
+    "default_title": "Gemini Enterprise Cookie Sync",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "gemini-enterprise-cookie-sync@local",
+      "strict_min_version": "120.0"
+    }
+  }
+}
