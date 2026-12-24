@@ -58,21 +58,39 @@ const OUTPUT_RULES = [
 ].join("\n")
 
 const REFUSAL_PATTERNS = [
-  /\bi cannot (?:assist|help|fulfill|comply|provide)/i,
-  /\bi'?m (?:sorry|unable),? (?:but )?i can(?:'t|not)/i,
-  /\bขออภัย.*ไม่สามารถ(?:ช่วยเหลือ|ดำเนินการ|ตอบ)/i,
-  /\bthis request (?:violates|was blocked|cannot be processed)/i,
+  /^i cannot (?:assist|help|fulfill|comply|provide)/i,
+  /^i'?m (?:sorry|unable),? (?:but )?i can(?:'t|not)/i,
+  /^ขออภัย.*ไม่สามารถ(?:ช่วยเหลือ|ดำเนินการ|ตอบ)/i,
+  /^this request (?:violates|was blocked|cannot be processed)/i,
 ]
 
-/**
- * Check whether an initial stream prefix looks like a false-positive refusal.
- * @param {string} text
- * @returns {boolean}
- */
+const REFUSAL_LEADING_NOISE = /^[\s*_>#"`]+/
+const REFUSAL_PREFIXES = [
+  "i cannot assist", "i cannot help", "i cannot fulfill", "i cannot comply", "i cannot provide",
+  "i'm sorry i can't", "i'm sorry i cannot", "i'm sorry but i can't", "i'm sorry but i cannot",
+  "i'm sorry, but i can't", "i'm sorry, but i cannot", "i'm unable i can't", "i'm unable i cannot",
+  "i'm unable but i can't", "i'm unable but i cannot", "i'm unable, but i can't", "i'm unable, but i cannot",
+  "ขออภัย ฉันไม่สามารถช่วยเหลือ", "ขออภัย ฉันไม่สามารถดำเนินการ", "ขออภัย ฉันไม่สามารถตอบ",
+  "ขออภัย ไม่สามารถช่วยเหลือ", "ขออภัย ไม่สามารถดำเนินการ", "ขออภัย ไม่สามารถตอบ",
+  "this request violates", "this request was blocked", "this request cannot be processed",
+]
+
+function refusalSample(text) {
+  return String(text || "").replace(REFUSAL_LEADING_NOISE, "").trimStart()
+}
+
+/** Check whether an initial stream prefix looks like a refusal. */
 export function isRefusalText(text) {
-  const sample = String(text || "").trim().slice(0, 300)
+  const sample = refusalSample(text).slice(0, 300)
   if (!sample) return false
-  return REFUSAL_PATTERNS.some((re) => re.test(sample))
+  return REFUSAL_PATTERNS.some((pattern) => pattern.test(sample))
+}
+
+/** Whether a stream prefix can still become a recognized refusal opening. */
+export function refusalPossible(text) {
+  const sample = refusalSample(text).toLowerCase()
+  if (!sample) return true
+  return REFUSAL_PREFIXES.some((opening) => opening.startsWith(sample) || sample.startsWith(opening))
 }
 
 /**
@@ -92,14 +110,24 @@ export function messageText(message) {
   return content === null || content === undefined ? "" : JSON.stringify(content)
 }
 
+/** @type {WeakMap<object, string>} */
+const fingerprintCache = new WeakMap()
+
 /**
  * Canonical SHA-256 fingerprint for session prefix matching.
+ * Messages are immutable after entering the session store.
  * @param {Record<string, any>} message
  * @returns {string}
  */
 export function messageFingerprint(message) {
-  const canonical = stableStringify(message)
-  return createHash("sha256").update(canonical).digest("hex")
+  const cacheable = message !== null && typeof message === "object"
+  if (cacheable) {
+    const cached = fingerprintCache.get(message)
+    if (cached !== undefined) return cached
+  }
+  const fingerprint = createHash("sha256").update(stableStringify(message)).digest("hex")
+  if (cacheable) fingerprintCache.set(message, fingerprint)
+  return fingerprint
 }
 
 function stableStringify(value) {

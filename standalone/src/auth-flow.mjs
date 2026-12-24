@@ -10,9 +10,10 @@ import {
   validateAuthState,
   verifyDiscoveryEngineAuth,
 } from "./auth.mjs"
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { basename, join, posix } from "node:path"
 import { PROVIDER_ID } from "./models.mjs"
 
 const CDP_PORT = Number(process.env.AIPASS_CDP_PORT || 9222)
@@ -26,20 +27,80 @@ async function cdpAlive() {
   }
 }
 
-/** Open Brave (dedicated profile, CDP on :9222) at the sign-in page unless CDP is already up. */
-export async function launchLoginBrowser() {
+/** Locate a supported Chromium browser without requiring a runtime dependency. */
+export function detectChromiumBrowser({ platform = process.platform, env = process.env, exists = existsSync, which = null } = {}) {
+  const find = which || ((name) => {
+    const result = spawnSync(platform === "win32" ? "where" : "which", [name], { encoding: "utf8", windowsHide: true })
+    return result.status === 0 ? result.stdout.trim().split(/\r?\n/)[0] || null : null
+  })
+  const pathOverride = env.AIPASS_BROWSER_PATH
+  if (pathOverride) return { kind: "executable", path: pathOverride, name: basename(pathOverride).replace(/\.(exe|app)$/i, "") || "Custom browser" }
+
+  const appOverride = env.AIPASS_BROWSER_APP
+  if (appOverride) {
+    if (platform === "darwin") return { kind: "macos-app", path: appOverride, name: basename(appOverride, ".app") }
+    const path = find(appOverride)
+    return { kind: "executable", path: path || appOverride, name: basename(appOverride).replace(/\.exe$/i, "") }
+  }
+
+  if (platform === "darwin") {
+    const apps = ["Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium", "Arc", "Vivaldi", "Opera"]
+    for (const name of apps) {
+      for (const path of [posix.join("/Applications", `${name}.app`), posix.join(env.HOME || homedir(), "Applications", `${name}.app`)]) {
+        if (exists(path)) return { kind: "macos-app", path, name }
+      }
+    }
+    return null
+  }
+
+  const binaries = [
+    ["google-chrome", "Google Chrome"], ["google-chrome-stable", "Google Chrome"],
+    ["brave-browser", "Brave"], ["brave", "Brave"], ["microsoft-edge", "Microsoft Edge"],
+    ["msedge", "Microsoft Edge"], ["chromium", "Chromium"], ["chromium-browser", "Chromium"],
+    ["arc", "Arc"], ["vivaldi", "Vivaldi"], ["opera", "Opera"],
+  ]
+  if (platform === "win32") {
+    const bases = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter(Boolean)
+    const windowsApps = [
+      ["Google/Chrome/Application/chrome.exe", "Google Chrome"], ["BraveSoftware/Brave-Browser/Application/brave.exe", "Brave"],
+      ["Microsoft/Edge/Application/msedge.exe", "Microsoft Edge"], ["Chromium/Application/chrome.exe", "Chromium"],
+      ["Vivaldi/Application/vivaldi.exe", "Vivaldi"], ["Opera/launcher.exe", "Opera"], ["Programs/Arc/Arc.exe", "Arc"],
+    ]
+    for (const base of bases) for (const [relative, name] of windowsApps) {
+      const path = join(base, relative)
+      if (exists(path)) return { kind: "executable", path, name }
+    }
+  }
+  for (const [binary, name] of binaries) {
+    const path = find(binary)
+    if (path) return { kind: "executable", path, name }
+  }
+  return null
+}
+
+/** Build an OS-specific launch command for CDP or the default-browser fallback. */
+export function buildLaunchCommand(browser, { url, port, profile, platform = process.platform }) {
+  if (!browser) {
+    if (platform === "darwin") return { mode: "fallback", command: "open", args: [url] }
+    if (platform === "win32") return { mode: "fallback", command: "cmd", args: ["/c", "start", "", url] }
+    return { mode: "fallback", command: "xdg-open", args: [url] }
+  }
+  const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, url]
+  if (browser.kind === "macos-app") return { mode: "cdp", command: "open", args: ["-na", browser.path, "--args", ...flags] }
+  return { mode: "cdp", command: browser.path, args: flags }
+}
+
+/** Open the sign-in page in an isolated CDP browser, or the OS default browser. */
+export async function launchLoginBrowser({ platform = process.platform, env = process.env, exists, which, spawnImpl = spawn } = {}) {
   const profile = join(homedir(), ".config", "magpie", "gemini-enterprise-browser")
   if (await cdpAlive()) {
-    // Existing CDP browser: just open the sign-in page in a new tab.
     await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?${encodeURIComponent(AIPASS_GE_OPEN_URL)}`, { method: "PUT" }).catch(() => {})
-    return
+    return { mode: "cdp-existing" }
   }
-  const app = process.env.AIPASS_BROWSER_APP || "Brave Browser"
-  spawn(
-    "open",
-    ["-na", app, "--args", `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, AIPASS_GE_OPEN_URL],
-    { detached: true, stdio: "ignore" }
-  ).unref()
+  const browser = detectChromiumBrowser({ platform, env, exists, which })
+  const launch = buildLaunchCommand(browser, { url: AIPASS_GE_OPEN_URL, port: CDP_PORT, profile, platform })
+  spawnImpl(launch.command, launch.args, { detached: true, stdio: "ignore", windowsHide: true }).unref()
+  return { mode: launch.mode, browser: browser?.name }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -86,7 +147,13 @@ export async function createCdpAuthorization({
     callback: async () => {
       let lastError = first.error
       try {
-        await launch()
+        const launched = await launch()
+        if (launched?.mode === "fallback") {
+          return {
+            type: "failed",
+            error: `The default browser opened without CDP support. Sign in, then run magpie plugin login gemini-enterprise api and paste the Cookie header, cURL command, or credential JSON.`,
+          }
+        }
       } catch (err) {
         lastError = `Could not open browser: ${err?.message || err}`
       }

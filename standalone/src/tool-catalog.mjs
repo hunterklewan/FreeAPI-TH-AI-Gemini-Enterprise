@@ -78,9 +78,31 @@ function words(s) {
   return new Set(String(s || "").toLowerCase().split(/[^a-z0-9ก-๙]+/).filter((w) => w.length > 2))
 }
 
+const TOOL_TEXT_CACHE_MAX = 1024
+/** @type {Map<string, { words: Set<string>, description: string }>} */
+const toolTextCache = new Map()
+
+function getToolText(fn) {
+  const key = `${fn.name}\u0000${fn.description}\u0000${typeof fn.description}`
+  let cached = toolTextCache.get(key)
+  if (!cached) {
+    if (toolTextCache.size >= TOOL_TEXT_CACHE_MAX) toolTextCache.clear()
+    cached = {
+      words: words(`${fn.name} ${fn.description}`.replace(/_/g, " ")),
+      description: String(fn.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 200),
+    }
+    toolTextCache.set(key, cached)
+  }
+  return cached
+}
+
+/** Number of cached tool text entries. */
+export function toolTextCacheSize() {
+  return toolTextCache.size
+}
+
 function score(tool, queryWords) {
-  const fn = tool.function || {}
-  const hay = words(`${fn.name} ${fn.description}`.replace(/_/g, " "))
+  const hay = getToolText(tool.function || {}).words
   let n = 0
   for (const w of queryWords) if (hay.has(w)) n++
   return n
@@ -99,7 +121,7 @@ export function compactCatalog(tools, queryText = "", { fullSchemaCount = 12 } =
   return ranked
     .map(({ t }, rank) => {
       const fn = t.function
-      const desc = String(fn.description || "").split(/(?<=[.!?])\s/)[0].slice(0, 200)
+      const desc = getToolText(fn).description
       return JSON.stringify(
         rank < fullSchemaCount
           ? { name: fn.name, description: desc, parameters: fn.parameters || {} }

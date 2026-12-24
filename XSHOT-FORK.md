@@ -1,5 +1,7 @@
 # Xshot standalone fork (hunterklewan)
 
+Synced upstream base: `816f98d` (2026-12-23).
+
 This fork tracks `newbiexM/FreeAPI-TH-AI-Gemini-Enterprise` and adds the
 Xshot/Android standalone OpenAI-compatible server under `standalone/` on `main`
 (also available as branch `xshot-standalone`).

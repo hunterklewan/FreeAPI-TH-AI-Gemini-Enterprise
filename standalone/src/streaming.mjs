@@ -398,15 +398,16 @@ function makeToolCallId() {
 
 export class StreamInterceptor {
   /**
-   * @param {{ allowedTools?: Set<string> | null, gateChars?: number }} [opts]
+   * @param {{ allowedTools?: Set<string> | null, gateChars?: number, refusalPossible?: ((text: string) => boolean) | null }} [opts]
    */
-  constructor({ allowedTools = null, gateChars = 120, validate = null, noThought = false, parseTools = true } = {}) {
+  constructor({ allowedTools = null, gateChars = 120, refusalPossible = null, validate = null, noThought = false, parseTools = true } = {}) {
     this.allowedTools = allowedTools
     this.parseTools = parseTools
     this.validate = validate
     /** @type {string[]} reasons for tool blocks that were held back */
     this.rejected = []
     this.gateChars = gateChars
+    this.refusalPossible = refusalPossible
     this._gated = true
     this._gateBuffer = ""
     this._buffer = ""
@@ -431,7 +432,8 @@ export class StreamInterceptor {
       if (refusalChecker(this._gateBuffer)) {
         throw new RefusalDetected(this._gateBuffer)
       }
-      if (this._gateBuffer.length >= this.gateChars) {
+      if (this._gateBuffer.length >= this.gateChars ||
+          (this.refusalPossible && !this.refusalPossible(this._gateBuffer))) {
         this._gated = false
         const unbuffered = this._gateBuffer
         this._gateBuffer = ""
@@ -591,10 +593,16 @@ export class StreamInterceptor {
         if (this._buffer.slice(this._offset).startsWith("```")) {
           const endLine = this._buffer.indexOf("\n", this._offset)
           if (endLine >= 0) {
-            this._offset = endLine + 1
+            const line = this._buffer.slice(this._offset, endLine)
+            if (/^```[ \t\r]*$/.test(line)) {
+              this._offset = endLine + 1
+            }
           } else if (final) {
-            this._offset = this._buffer.length
-          } else {
+            const line = this._buffer.slice(this._offset)
+            if (/^```[ \t\r]*$/.test(line)) {
+              this._offset = this._buffer.length
+            }
+          } else if (/^```[ \t\r]*$/.test(this._buffer.slice(this._offset))) {
             break
           }
         }

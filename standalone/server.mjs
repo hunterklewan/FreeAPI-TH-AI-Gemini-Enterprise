@@ -390,7 +390,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, {
         ok: true,
         service: "gemini-enterprise-api",
-        version: "1.0.3",
+        version: "1.0.4",
         authConfigured: validateAuthState(client.auth).ok,
         models: client.cachedModels()?.length || GEMINI_ENTERPRISE_MODELS.length,
       });
